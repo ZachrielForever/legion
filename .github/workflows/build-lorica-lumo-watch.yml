@@ -3,10 +3,13 @@ name: Watch Lumo desktop releases
 
 # Resolves proton.me's official version.json feed every 12 hours.
 # On a new Stable release, updates lorica/build_files/lumo.conf as
-# legion-automation. The conf commit triggers build-lorica.yml (its
-# lorica/** path filter matches), which rebuilds the image with the
-# new Lumo baked in. No-op on no change. Testing/unstable exclude the
-# conf from their path filters — Lumo freshness is a stable concern.
+# legion-automation, then explicitly dispatches build-lorica.yml.
+# The explicit dispatch is required: a push made with the default
+# GITHUB_TOKEN never triggers other workflows (GitHub recursion
+# protection), so the conf commit alone cannot start the stable
+# build. API dispatches are not suppressed, so they work. No-op on
+# no change. Testing/unstable exclude the conf from their path
+# filters — Lumo freshness is a stable concern.
 
 on:
   schedule:
@@ -16,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -93,3 +97,15 @@ jobs:
           git commit -m "lumo: update to ${{ steps.resolve.outputs.resolved }}"
           git push
 
+      # Required: the conf push above uses GITHUB_TOKEN, whose commits
+      # never trigger other workflows (recursion protection). Dispatch
+      # the stable build directly — API dispatches are exempt from that
+      # suppression. Waits for the push to settle first.
+      - name: Dispatch stable lorica build
+        if: steps.update.outputs.unchanged == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sleep 5
+          gh workflow run build-lorica.yml --ref main
+          echo "Dispatched build-lorica.yml (stable) for Lumo ${{ steps.resolve.outputs.resolved }}"
