@@ -81,9 +81,7 @@ deployed. The other two track upstream Bazzite for triage.
   smaller delta updates. rpm-ostree rechunking is retired fleet-wide.
 - **Signing**: every published image is signed with Cosign.
 - **Freshness**: digest-watch cron jobs compare each upstream base's
-  digest twice daily and rebuild only when upstream moved. Lorica adds
-  a second watcher on Lumo desktop releases, pinning the RPM against
-  Proton's published checksum feed.
+  digest twice daily and rebuild only when upstream moved.
 - **Recording**: after each successful build, the new upstream digest is
   committed back to the repo by automation, with push-race hardening
   across legs.
@@ -95,9 +93,7 @@ Not everything belongs in a signed image. Three tiers, by trust boundary:
 **Signed image** — role tooling, pinned and checksum-verified.
 Everything a node needs to do its job ships inside the image, including
 third-party tools pinned to tagged releases and verified with
-`sha256sum --check --strict` at build time. Where an upstream publishes
-its own checksums (e.g. Proton's Lumo release feed), those anchor the
-pin instead of a self-harvested hash.
+`sha256sum --check --strict` at build time.
 
 **Data layer** (`/var`) — rule sets, definitions, hash databases, and
 wordlists are fetched post-deploy by manifest, verified, and atomically
