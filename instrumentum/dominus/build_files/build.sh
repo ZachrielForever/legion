@@ -57,8 +57,11 @@ dnf5 install -y \
 # inject via --device nvidia.com/gpu=all (e.g. phi-server).
 dnf5 install -y \
     "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm" \
-    "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm" \
-    "https://developer.download.nvidia.com/compute/cuda/repos/fedora$(rpm -E %fedora)/x86_64/cuda-fedora$(rpm -E %fedora).repo"
+    "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm"
+
+# nvidia-container-toolkit is vendor-packaged; dnf5 install can't take a
+# .repo URL, so add it via config-manager
+dnf5 config-manager addrepo --from-repofile="https://developer.download.nvidia.com/compute/cuda/repos/fedora$(rpm -E %fedora)/x86_64/cuda-fedora$(rpm -E %fedora).repo"
 
 KVER="$(rpm -q kernel --qf '%{version}-%{release}.%{arch}')"
 dnf5 install -y \
