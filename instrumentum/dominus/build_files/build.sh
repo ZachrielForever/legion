@@ -36,6 +36,20 @@ dnf5 install -y \
 dnf5 install -y \
     tmux
 
+# Console dashboard (tty1 hardware monitor) + sensor reading
+dnf5 install -y \
+    btop \
+    lm_sensors
+
+### Display
+#
+# ucore ships blacklist-nouveau.conf (it expects the nvidia variants to
+# carry the proprietary/open module). Dominus has a GTX 1060 (Pascal,
+# not supported by nvidia-open), so drop the blacklist and let nouveau
+# bind: native-resolution KMS console instead of the 800x600 EFI
+# framebuffer. Secure Boot is off on this node, so the module loads.
+rm -f /etc/modprobe.d/blacklist-nouveau.conf
+
 ### Services
 
 # Tailscale daemon (enrollment state persists in /var across image updates)
@@ -43,3 +57,7 @@ systemctl enable tailscaled
 
 # Steamcmd bootstrap (post-deploy, checksum-verified)
 systemctl enable dominus-steamcmd.service
+
+# Console dashboard on tty1 (getty@tty1 is masked via system_files;
+# login stays available on tty2+ and over SSH)
+systemctl enable dominus-console.service
