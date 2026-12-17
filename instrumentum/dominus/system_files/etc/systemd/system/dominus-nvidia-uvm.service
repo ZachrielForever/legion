@@ -1,0 +1,11 @@
+[Unit]
+Description=Create /dev/nvidia-uvm node for CDI device injection
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/dominus/mknod-nvidia-uvm.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
