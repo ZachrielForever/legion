@@ -5,7 +5,8 @@
 # Minimal substrate for rootless quadlet game servers. Wine + 32-bit
 # multilib for legacy server binaries. steamcmd is NOT baked here -
 # it self-updates, so it installs post-deploy into /var (see
-# dominus-steamcmd.service). No dev tooling, no third-party repos.
+# dominus-steamcmd.service). No dev tooling; one third-party repo
+# (RPM Fusion, for the Pascal nvidia kmod only).
 # ==============================================================================
 
 set -ouex pipefail
@@ -41,19 +42,45 @@ dnf5 install -y \
     btop \
     lm_sensors
 
-### Display
+### NVIDIA proprietary driver - GTX 1060 (Pascal)
 #
-# ucore ships blacklist-nouveau.conf (it expects the nvidia variants to
-# carry the proprietary/open module). Dominus has a GTX 1060 (Pascal,
-# not supported by nvidia-open), so drop the blacklist and let nouveau
-# bind: native-resolution KMS console instead of the 800x600 EFI
-# framebuffer. Secure Boot is off on this node, so the module loads.
-rm -f /etc/modprobe.d/blacklist-nouveau.conf
+# ucore blacklists nouveau and ships no nvidia module. Pascal is not
+# covered by nvidia-open (Turing+ only), so use the 580 legacy branch
+# from RPM Fusion - the last branch supporting Pascal (595+ dropped it).
+# The kmod is prebuilt at image build time against the image kernel, and
+# akmods stays enabled so a future kernel in a new image gets rebuilt at
+# boot (kernel-devel is kept installed for that). Secure Boot is off on
+# this node, so the unsigned module loads. nvidia-drm modeset=1 (see
+# system_files/etc/modprobe.d/99-legion-nvidia.conf) keeps the console at
+# native resolution; nvidia-container-toolkit + nvidia-cdi-refresh
+# generate the CDI spec (/etc/cdi/nvidia.yaml) that game/LLM containers
+# inject via --device nvidia.com/gpu=all (e.g. phi-server).
+dnf5 install -y \
+    "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm" \
+    "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm"
+
+KVER="$(rpm -q kernel --qf '%{version}-%{release}.%{arch}')"
+dnf5 install -y \
+    "kernel-devel-${KVER}" \
+    gcc make akmods \
+    akmod-nvidia-580xx \
+    xorg-x11-drv-nvidia-580xx \
+    nvidia-container-toolkit
+
+# Prebuild the kmod into the image for the image's own kernel (in a
+# container build, uname -r is the host kernel, so pass it explicitly)
+akmods --force --kernels "${KVER}"
 
 ### Services
 
 # Tailscale daemon (enrollment state persists in /var across image updates)
 systemctl enable tailscaled
+
+# kmod rebuilds if a new image kernel lacks a matching module
+systemctl enable akmods
+
+# Regenerate the CDI spec (/etc/cdi/nvidia.yaml) when /dev/nvidia* appear
+systemctl enable nvidia-cdi-refresh.path
 
 # Steamcmd bootstrap (post-deploy, checksum-verified)
 systemctl enable dominus-steamcmd.service

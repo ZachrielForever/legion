@@ -35,17 +35,20 @@ every 2s. `getty@tty1` is masked, so login is on tty2+ (Ctrl+Alt+F2) or
 SSH. The `console-login-helper-messages-gensnippet-ssh-keys` unit is
 masked too, so SSH host keys are not printed on the physical screen.
 
-The GTX 1060 (Pascal) is driven by **nouveau**: ucore ships a
-`blacklist-nouveau.conf` meant for the proprietary-module nvidia
-variants, which this image removes so the card gets native-resolution
-KMS (1080p console instead of the 800x600 EFI framebuffer). Pascal is
-not supported by nvidia-open; if CUDA/NVENC is ever needed, that means
-the proprietary akmod path instead.
+The GTX 1060 (Pascal) is driven by the **proprietary 580 legacy driver**
+(RPM Fusion `akmod-nvidia-580xx` — the last branch supporting Pascal;
+nvidia-open covers Turing+ only). The kmod is prebuilt at image build
+time against the image kernel, with `akmods` left enabled for runtime
+rebuilds. `nvidia-drm modeset=1` keeps the console at native 1080p.
+`nvidia-container-toolkit` generates the CDI spec so containers (e.g.
+phi-server) can take the GPU via `--device nvidia.com/gpu=all`.
+Secure Boot is off on this node, so the unsigned module loads.
 
 ## Network posture
 
-The `gameservers` firewalld zone is source-bound to the tailnet
-(`100.64.0.0/10`) and opens the legacy server ports:
+The `tailnet` firewalld zone (shipped in `/usr/lib/firewalld/zones`,
+so it survives `/etc` merges) binds the tailnet (`100.64.0.0/10` and
+`tailscale0`) and opens SSH plus the legacy server ports:
 
 | Ports | Protocol | Typical use |
 | ----- | -------- | ----------- |
@@ -54,8 +57,9 @@ The `gameservers` firewalld zone is source-bound to the tailnet
 | 26000-28010 | udp | other legacy UDP servers |
 | 10666 | udp | legacy query |
 | 1234 | tcp+udp | legacy server |
+| 8080, 8090 | tcp | admin/web panels |
 
-SSH is keys-only, no root login, reachable from the tailnet only.
+SSH is keys-only, no root login (`sshd_config.d/50-legion.conf`).
 Game content and steamcmd state live in `/var`, never in the image.
 
 ## Planned

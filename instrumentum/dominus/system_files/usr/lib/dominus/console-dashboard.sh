@@ -16,7 +16,7 @@ ESC=$'\033'
 hide_cursor() { printf '%s[?25l' "$ESC"; }
 show_cursor() { printf '%s[?25h' "$ESC"; }
 clear()       { printf '%s[H%s[J' "$ESC" "$ESC"; }
-on_exit()     { show_cursor; clear; }
+on_exit()     { show_cursor; clear; exit 0; }
 trap on_exit TERM INT
 hide_cursor
 
@@ -62,19 +62,27 @@ cpu_temp() {
     echo '?'
 }
 
-gpu_info() { # prints "tempC busy%" or "n/a"
-    local card hwmon
+gpu_info() { # prints "driver: temp XC util N%" or "n/a"
+    local card drv hwmon temp util
     for card in /sys/class/drm/card[0-9]*; do
         [[ -d "$card/device" ]] || continue
-        [[ -d "$card/device/driver/module" ]] || continue
-        grep -q nouveau "$card/device/driver/module"/*/uevent 2>/dev/null || \
-            readlink "$card/device/driver" 2>/dev/null | grep -q nouveau || continue
-        local temp='?' busy='?'
+        drv=$(readlink "$card/device/driver" 2>/dev/null)
+        case "$drv" in
+            *nouveau*|*nvidia*) ;;
+            *) continue ;;
+        esac
+        temp='?'
         for hwmon in "$card"/device/hwmon/hwmon*/; do
-            [[ -r "$hwmon/temp1_input" ]] && temp=$(awk '{printf "%d", $1/1000}' "$hwmon/temp1_input")
+            [[ -r "$hwmon/temp1_input" ]] && temp=$(awk '{printf "%dC", $1/1000}' "$hwmon/temp1_input")
         done
-        [[ -r "$card/device/gpu_busy_percent" ]] && busy=$(cat "$card/device/gpu_busy_percent")
-        echo "${temp}C ${busy}%"
+        util='?'
+        if command -v nvidia-smi >/dev/null 2>&1; then
+            util=$(nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits 2>/dev/null)
+            [[ -n "$util" ]] && util="${util}%"
+        elif [[ -r "$card/device/gpu_busy_percent" ]]; then
+            util="$(cat "$card/device/gpu_busy_percent")%"
+        fi
+        echo "${drv##*/}: temp ${temp} util ${util}"
         return 0
     done
     echo "n/a"
@@ -136,13 +144,14 @@ while true; do
 
     printf '  CPU   %s  %s  %s\n' "$(bar "$cpu_pct" 24)" "load $load" "${ctemp} @ $freq"
     printf '  MEM   %s  %dM / %dM\n' "$(bar "$mem_pct" 24)" "$(( (mem_total - mem_avail) / 1024 ))" "$(( mem_total / 1024 ))"
-    printf '  GPU   GTX 1060 (nouveau): %s\n' "$gpu"
+    printf '  GPU   GTX 1060: %s\n' "$gpu"
     printf '  DISK  / %s   /var %s\n' "$disk_root" "$disk_var"
     printf '  NET   %s %s | tailnet %s | rx %s tx %s\n\n' \
         "$IFACE" "$(ip -4 -brief addr show "$IFACE" 2>/dev/null | awk '{print $3}')" \
         "$ts_ip" "$(human "$rx")" "$(human "$tx")"
 
-    printf '  services: tailscaled=%s firewalld=%s steamcmd=%s\n\n' "$ts_state" "$fw_state" "$sc_state"
+    failed=$(systemctl --failed --no-legend 2>/dev/null | grep -c . || true)
+    printf '  services: tailscaled=%s firewalld=%s steamcmd=%s failed-units=%s\n\n' "$ts_state" "$fw_state" "$sc_state" "${failed:-0}"
 
     printf '  game servers:\n'
     pgrep -af -- '-dedicated' 2>/dev/null | head -4 | while read -r pid rest; do
