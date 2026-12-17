@@ -35,11 +35,11 @@ every 2s. `getty@tty1` is masked, so login is on tty2+ (Ctrl+Alt+F2) or
 SSH. The `console-login-helper-messages-gensnippet-ssh-keys` unit is
 masked too, so SSH host keys are not printed on the physical screen.
 
-The GTX 1060 (Pascal) is driven by the **proprietary 580 legacy driver**
-(RPM Fusion `akmod-nvidia-580xx` — the last branch supporting Pascal;
-nvidia-open covers Turing+ only). The kmod is prebuilt at image build
-time against the image kernel, with `akmods` left enabled for runtime
-rebuilds. `nvidia-drm modeset=1` keeps the console at native 1080p.
+The GTX 1060 (Pascal) is driven by the **proprietary 470 legacy driver**
+(RPM Fusion `akmod-nvidia-470xx` — the branch that still supports
+Pascal; the 580+ module rejects pre-Turing GPUs at probe time).
+The kmod is prebuilt at image build time against the image kernel.
+`nvidia-drm modeset=1` keeps the console at native 1080p.
 `nvidia-container-toolkit` generates the CDI spec so containers (e.g.
 phi-server) can take the GPU via `--device nvidia.com/gpu=all`.
 Secure Boot is off on this node, so the unsigned module loads.

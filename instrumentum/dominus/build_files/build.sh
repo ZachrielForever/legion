@@ -45,11 +45,11 @@ dnf5 install -y \
 ### NVIDIA proprietary driver - GTX 1060 (Pascal)
 #
 # ucore blacklists nouveau and ships no nvidia module. Pascal is not
-# covered by nvidia-open (Turing+ only), so use the 580 legacy branch
-# from RPM Fusion - the last branch supporting Pascal (595+ dropped it).
-# The kmod is prebuilt at image build time against the image kernel, and
-# akmods stays enabled so a future kernel in a new image gets rebuilt at
-# boot (kernel-devel is kept installed for that). Secure Boot is off on
+# covered by nvidia-open (Turing+ only), and the 580+ module rejects
+# pre-Turing GPUs at probe time (no GSP on GP106), so use the 470
+# legacy branch from RPM Fusion - the one that still drives Pascal.
+# The kmod is prebuilt at image build time against the image kernel
+# (verified to compile on the current ucore kernel). Secure Boot is off on
 # this node, so the unsigned module loads. nvidia-drm modeset=1 (see
 # system_files/etc/modprobe.d/99-legion-nvidia.conf) keeps the console at
 # native resolution; nvidia-container-toolkit + nvidia-cdi-refresh
@@ -75,17 +75,17 @@ chown -R akmods:akmods /var/cache/akmods
 dnf5 install -y --setopt=tsflags=noscripts \
     "kernel-devel-${KVER}" \
     gcc make akmods rpm-build rpmdevtools \
-    akmod-nvidia-580xx \
-    xorg-x11-drv-nvidia-580xx \
+    akmod-nvidia-470xx \
+    xorg-x11-drv-nvidia-470xx \
     nvidia-container-toolkit
 
 # Prebuild the kmod into the image for the image's own kernel (in a
 # container build, uname -r is the host kernel, so pass it explicitly)
-SRC=$(ls /usr/src/akmods/nvidia-580xx-kmod-*.src.rpm | head -1)
+SRC=$(ls /usr/src/akmods/nvidia-470xx-kmod-*.src.rpm | head -1)
 OUT=/var/cache/akmods/results
 mkdir -p "$OUT" && chown akmods:akmods "$OUT"
 runuser -s /bin/bash -c "/usr/sbin/akmodsbuild --quiet --kernels ${KVER} --outputdir ${OUT} ${SRC}" akmods
-KMOD_RPM=$(find "$OUT" -name "kmod-nvidia-580xx-*${KVER}*.rpm" | head -1)
+KMOD_RPM=$(find "$OUT" -name "kmod-nvidia-470xx-*${KVER}*.rpm" | head -1)
 rpm -ivh --force --nosignature "${KMOD_RPM}"
 depmod -a "${KVER}"
 
