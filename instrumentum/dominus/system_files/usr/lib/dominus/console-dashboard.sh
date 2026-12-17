@@ -79,6 +79,13 @@ gpu_info() { # prints "driver: temp XC util N%" or "n/a"
         if command -v nvidia-smi >/dev/null 2>&1; then
             util=$(nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits 2>/dev/null)
             [[ -n "$util" ]] && util="${util}%"
+            if [[ "$temp" == "?" ]]; then
+                t=$(nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>/dev/null)
+                [[ -n "$t" ]] && temp="${t}C"
+            fi
+        elif command -v nvidia-settings >/dev/null 2>&1; then
+            t=$(nvidia-settings -q GPUCoreTemp -t 2>/dev/null); [[ -n "$t" ]] && temp="${t}C"
+            u=$(nvidia-settings -q GPUUtilization -t 2>/dev/null); [[ -n "$u" ]] && util="${u}%"
         elif [[ -r "$card/device/gpu_busy_percent" ]]; then
             util="$(cat "$card/device/gpu_busy_percent")%"
         fi
