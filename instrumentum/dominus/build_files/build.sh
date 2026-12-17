@@ -65,26 +65,38 @@ dnf5 install -y \
 dnf5 config-manager addrepo --from-repofile="https://nvidia.github.io/libnvidia-container/stable/rpm/nvidia-container-toolkit.repo"
 
 KVER="$(rpm -q kernel --qf '%{version}-%{release}.%{arch}')"
-dnf5 install -y \
+
+# akmodsbuild refuses to run as root, and akmod-nvidia's %post would call
+# it during install and fail the transaction - so install with scriptlets
+# disabled, then drive the kmod build ourselves as the akmods user
+useradd -r -d /var/cache/akmods -s /sbin/nologin akmods 2>/dev/null || true
+mkdir -p /var/cache/akmods
+chown -R akmods:akmods /var/cache/akmods
+dnf5 install -y --setopt=tsflags=noscripts \
     "kernel-devel-${KVER}" \
-    gcc make akmods \
+    gcc make akmods rpm-build rpmdevtools \
     akmod-nvidia-580xx \
     xorg-x11-drv-nvidia-580xx \
     nvidia-container-toolkit
 
 # Prebuild the kmod into the image for the image's own kernel (in a
 # container build, uname -r is the host kernel, so pass it explicitly)
-akmods --force --kernels "${KVER}"
+SRC=$(ls /usr/src/akmods/nvidia-580xx-kmod-*.src.rpm | head -1)
+OUT=/var/cache/akmods/results
+mkdir -p "$OUT" && chown akmods:akmods "$OUT"
+runuser -s /bin/bash -c "/usr/sbin/akmodsbuild --quiet --kernels ${KVER} --outputdir ${OUT} ${SRC}" akmods
+KMOD_RPM=$(find "$OUT" -name "kmod-nvidia-580xx-*${KVER}*.rpm" | head -1)
+rpm -ivh --force "${KMOD_RPM}"
+depmod -a "${KVER}"
 
 ### Services
 
 # Tailscale daemon (enrollment state persists in /var across image updates)
 systemctl enable tailscaled
 
-# kmod rebuilds if a new image kernel lacks a matching module
-systemctl enable akmods
-
 # Regenerate the CDI spec (/etc/cdi/nvidia.yaml) when /dev/nvidia* appear
+# (the kmod itself is prebuilt at image build time; /usr is read-only on
+# bootc, so the akmods runtime service is deliberately not enabled)
 systemctl enable nvidia-cdi-refresh.path
 
 # Steamcmd bootstrap (post-deploy, checksum-verified)
