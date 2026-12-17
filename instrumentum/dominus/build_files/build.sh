@@ -86,7 +86,7 @@ OUT=/var/cache/akmods/results
 mkdir -p "$OUT" && chown akmods:akmods "$OUT"
 runuser -s /bin/bash -c "/usr/sbin/akmodsbuild --quiet --kernels ${KVER} --outputdir ${OUT} ${SRC}" akmods
 KMOD_RPM=$(find "$OUT" -name "kmod-nvidia-580xx-*${KVER}*.rpm" | head -1)
-rpm -ivh --force "${KMOD_RPM}"
+rpm -ivh --force --nosignature "${KMOD_RPM}"
 depmod -a "${KVER}"
 
 ### Services
