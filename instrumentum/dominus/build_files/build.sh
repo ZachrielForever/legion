@@ -77,7 +77,9 @@ dnf5 install -y --setopt=tsflags=noscripts \
     gcc make akmods rpm-build rpmdevtools \
     akmod-nvidia-470xx \
     xorg-x11-drv-nvidia-470xx \
-    nvidia-container-toolkit
+    xorg-x11-drv-nvidia-470xx-cuda-libs \
+    nvidia-container-toolkit \
+    nvidia-persistenced
 
 # Prebuild the kmod into the image for the image's own kernel (in a
 # container build, uname -r is the host kernel, so pass it explicitly)
@@ -94,10 +96,18 @@ depmod -a "${KVER}"
 # Tailscale daemon (enrollment state persists in /var across image updates)
 systemctl enable tailscaled
 
-# Load nvidia-uvm and create its /dev node at boot (CDI injection needs
-# /dev/nvidia-uvm; devtmpfs doesn't create it and nvidia-modprobe is not
-# shipped for the 470xx branch)
+# Persistence daemon: keeps the GPU initialized, creates /dev/nvidia-uvm*
+# nodes, and provides the socket the CDI spec mounts
+systemctl enable nvidia-persistenced.service
+
+# Belt and braces: make sure /dev/nvidia-uvm(-tools) exist for CDI even
+# if persistenced is slow (devtmpfs doesn't create them; nvidia-modprobe
+# is not shipped for the 470xx branch)
 systemctl enable dominus-nvidia-uvm.service
+
+# Drop any stale CDI spec carried over in /etc; nvidia-cdi-refresh.path
+# regenerates it fresh at boot against the image's actual driver/libs
+rm -f /etc/cdi/nvidia.yaml
 
 # Regenerate the CDI spec (/etc/cdi/nvidia.yaml) when /dev/nvidia* appear
 # (the kmod itself is prebuilt at image build time; /usr is read-only on
